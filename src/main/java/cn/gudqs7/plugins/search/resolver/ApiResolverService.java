@@ -6,11 +6,14 @@ import cn.gudqs7.plugins.common.resolver.comment.AnnotationHolder;
 import cn.gudqs7.plugins.common.util.jetbrain.ExceptionUtil;
 import cn.gudqs7.plugins.common.util.structure.PsiAnnotationUtil;
 import cn.gudqs7.plugins.search.pojo.RequestMappingAnnotationInfo;
+import com.intellij.openapi.module.Module;
+import com.intellij.openapi.module.ModuleUtil;
 import com.intellij.openapi.project.Project;
 import com.intellij.psi.*;
 import com.intellij.psi.impl.java.stubs.index.JavaAnnotationIndex;
 import com.intellij.psi.search.GlobalSearchScope;
 import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -36,7 +39,7 @@ public class ApiResolverService {
     public List<ApiNavigationItem> getApiNavigationItemList() {
         List<ApiNavigationItem> navigationItemList = new ArrayList<>();
         String[] supportAnnotations = new String[]{"Controller", "RestController"};
-        Map<String, PsiClass> psiClassMap = new HashMap<>();
+        List<PsiClass> psiClassList = new ArrayList<>();
         for (String supportAnnotation : supportAnnotations) {
             Collection<PsiAnnotation> psiAnnotations = JavaAnnotationIndex.getInstance().get(supportAnnotation, project, GlobalSearchScope.projectScope(project));
             for (PsiAnnotation psiAnnotation : psiAnnotations) {
@@ -46,10 +49,10 @@ public class ApiResolverService {
                     continue;
                 }
                 PsiClass psiClass = (PsiClass) psiElement;
-                psiClassMap.put(psiClass.getQualifiedName(), psiClass);
+                psiClassList.add(psiClass);
             }
         }
-        for (PsiClass psiClass : psiClassMap.values()) {
+        for (PsiClass psiClass : psiClassList) {
             try {
                 navigationItemList.addAll(getServiceItemList(psiClass));
             } catch (Exception e) {
@@ -144,7 +147,8 @@ public class ApiResolverService {
                 for (String methodPath : pathList) {
                     String psiClassName = psiClass.getName();
                     String psiMethodName = psiMethod.getName();
-                    String location = psiClassName + "#" + psiMethodName;
+                    String moduleName = getModuleName(psiClass);
+                    String location = buildLocation(moduleName, psiClassName, psiMethodName);
                     AnnotationHolder psiMethodHolder = AnnotationHolder.getPsiMethodHolder(psiMethod);
                     CommentInfo commentInfo = psiMethodHolder.getCommentInfo();
                     String description = commentInfo.getValue("");
@@ -165,5 +169,17 @@ public class ApiResolverService {
         return pathList;
     }
 
+    @Nullable
+    private String getModuleName(@NotNull PsiClass psiClass) {
+        Module module = ModuleUtil.findModuleForPsiElement(psiClass);
+        return module != null ? module.getName() : null;
+    }
+
+    private String buildLocation(@Nullable String moduleName, @NotNull String className, @NotNull String methodName) {
+        if (StringUtils.isNotBlank(moduleName)) {
+            return "[" + moduleName + "] " + className + "#" + methodName;
+        }
+        return className + "#" + methodName;
+    }
 
 }
